@@ -1,0 +1,7 @@
+Flask>=3.1,<4
+Pillow>=11,<13
+numpy>=1.26,<2
+onnxruntime>=1.18,<2
+rapidocr-onnxruntime==1.4.4
+rapidfuzz>=3.9,<4
+waitress>=3,<4

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shelf reader</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f6f3eb; color: #233d35; font: 1rem/1.55 "Source Sans 3", system-ui, sans-serif; }
+    main { max-width: 680px; margin: clamp(2rem, 8vh, 6rem) auto; padding: 0 1.25rem; }
+    h1, h2, li { font-family: "Instrument Serif", Georgia, serif; font-weight: 500; }
+    h1 { font-size: clamp(3rem, 9vw, 5rem); letter-spacing: -.05em; line-height: 1; margin: 0; }
+    form { margin-top: 2rem; padding: clamp(1.2rem, 4vw, 2rem); background: #fffdf8; border: 1px solid #c9cec2; border-radius: .75rem; }
+    label { display: block; font-weight: 650; }
+    small { display: block; color: #526157; margin: .2rem 0 1rem; }
+    input { width: 100%; font: inherit; }
+    input::file-selector-button { border: 1px solid #899b90; border-radius: .35rem; padding: .55rem .85rem; margin-right: .65rem; background: white; cursor: pointer; }
+    img { display: block; width: 100%; max-height: 340px; object-fit: contain; background: #f2f1eb; margin-top: 1.4rem; }
+    button { margin-top: 1.4rem; border: 0; border-radius: .35rem; background: #24563f; color: white; padding: .7rem 1.3rem; font: inherit; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .65; cursor: wait; }
+    h2 { margin-bottom: .5rem; font-size: 2rem; }
+    ol { padding-left: 2rem; }
+    li { padding: .5rem .2rem; border-bottom: 1px solid #c9cec2; font-size: 1.4rem; overflow-wrap: anywhere; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Shelf reader</h1>
+    <p>Upload a photo of book covers or spines to read their titles.</p>
+    <form action="{{ url_for('books') }}" method="post" enctype="multipart/form-data">
+      <label for="image">Shelf photo</label>
+      <small id="formats">JPEG, PNG or WebP · Up to 16 MiB and 32 megapixels</small>
+      <input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="formats" required>
+      <img id="preview" alt="Preview of the selected shelf photo" hidden>
+      <button type="submit">Read titles</button>
+    </form>
+    <p id="status" role="status"></p>
+    <section id="results" hidden>
+      <h2>Detected titles</h2>
+      <ol></ol>
+    </section>
+  </main>
+  <script>
+    const form = document.querySelector("form");
+    const input = form.elements.image;
+    const preview = document.querySelector("#preview");
+    const button = form.querySelector("button");
+    const statusLine = document.querySelector("#status");
+    const results = document.querySelector("#results");
+    const list = results.querySelector("ol");
+    let previewUrl;
+
+    // When a new photo is selected, release the old preview, show the selected file and clear
+    // results from the previous upload.
+    input.addEventListener("change", () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      const file = input.files[0];
+      preview.hidden = true;
+      preview.removeAttribute("src");
+      if (file) {
+        previewUrl = URL.createObjectURL(file);
+        preview.src = previewUrl;
+        preview.hidden = false;
+      }
+      statusLine.textContent = "";
+      results.hidden = true;
+      list.replaceChildren();
+    });
+
+    // Send the photo to Flask without leaving the page. Show the returned titles or an error,
+    // then enable the form for another upload.
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const upload = new FormData(form);
+      input.disabled = button.disabled = true;
+      results.hidden = true;
+      list.replaceChildren();
+      statusLine.textContent = "Reading your shelf…";
+      try {
+        const response = await fetch(form.action, { method: "POST", body: upload });
+        const data = await response.json();
+        if (!response.ok) {
+          statusLine.textContent = data.error;
+          return;
+        }
+        for (const book of data.books) {
+          const item = document.createElement("li");
+          item.textContent = book.title;
+          list.append(item);
+        }
+        const count = data.books.length;
+        results.hidden = count === 0;
+        statusLine.textContent = count
+          ? count + (count === 1 ? " title found." : " titles found.")
+          : "No titles found. Try a closer photo with the lettering in focus.";
+      } catch {
+        statusLine.textContent = "Couldn’t read the response. Check the connection and try again.";
+      } finally {
+        input.disabled = button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
